@@ -15,8 +15,10 @@ import { PROJECT_ROOT } from './paths.js';
     try {
       // Migrations run once before any controller can access the database.
       db.exec('CREATE TABLE IF NOT EXISTS Schema_Migrations (Version TEXT PRIMARY KEY, Applied_DT TEXT NOT NULL)');
-      if (!db.prepare('SELECT 1 FROM Schema_Migrations WHERE Version=?').get('002-integrity')) {
-        db.exec(readFileSync(resolve(PROJECT_ROOT, 'database/migrations/002-integrity.sql'), 'utf8'));
+      for (const migration of ['002-integrity', '003-audit']) {
+        if (!db.prepare('SELECT 1 FROM Schema_Migrations WHERE Version=?').get(migration)) {
+          db.exec(readFileSync(resolve(PROJECT_ROOT, `database/migrations/${migration}.sql`), 'utf8'));
+        }
       }
       return source;
     } catch (error) { await source.destroy(); throw error; }

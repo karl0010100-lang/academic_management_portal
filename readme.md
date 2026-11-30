@@ -33,7 +33,14 @@ Open http://localhost:5173 (use localhost consistently for cookies). Backend API
 
 ## Database options
 
-The supplied pjDB.db is the team's original sample database. At first startup migration 002-integrity runs before HTTP handlers become available. Keep a backup before using a database containing work you want to preserve. The initializer never overwrites an existing file.
+The supplied pjDB.db is the team's original sample database. At first startup migrations 002-integrity and 003-audit run before HTTP handlers become available. Take a snapshot before using a database containing work you want to preserve:
+
+```powershell
+cd backend
+npm run db:backup
+```
+
+Snapshots land in backups/ and are written with VACUUM INTO, so they are consistent single files rather than a copy of a live write-ahead log. `npm run db:check -- <file>` reports integrity, foreign-key and row counts for any database, and `npm run db:restore -- <backup> [target]` validates a snapshot before swapping it in and keeps the replaced file beside it. The initializer never overwrites an existing file.
 
 For a clean, repeatable demonstration, from backend run:
 
@@ -54,7 +61,7 @@ cd ../frontend
 npm run build
 ```
 
-npm test compiles the backend and runs 28 real SQLite/API tests using Node's test runner. It uses disposable databases in the operating-system temp directory; it never writes the supplied pjDB.db. Tests cover role denials, profile updates, invalid data, UTC ticket boundaries, 18/21-credit limits, injected rollback failures, concurrent registration, grade/CGPA rules, request history, protected documents, seeding and migration. The immutable backend/test/fixtures/legacy.db is the migration fixture.
+npm test compiles the backend and runs 37 real SQLite/API tests using Node's test runner. It uses disposable databases in the operating-system temp directory; it never writes the supplied pjDB.db. Tests cover role denials, profile updates, invalid data, UTC ticket boundaries, 18/21-credit limits, injected rollback failures, concurrent registration, grade/CGPA rules, request history, protected documents, seeding and migration, plus audit attribution, stale-version rejection, history access control and backup/restore round-trips. The immutable backend/test/fixtures/legacy.db is the migration fixture.
 
 Browser evidence for this delivery is provided beside the report. A manual repeat: login as Staff, open Student Profiles, search tmchan, change a phone number, save and reload; login as Student and register CS101; login as Staff and publish F for CS101; verify Student DegreeWorks shows zero earned credits and that registration locks the graded course. Use a new demo database for a clean repeat.
 
@@ -64,9 +71,13 @@ Browser evidence for this delivery is provided beside the report. A manual repea
 |---|---|
 | create.sql | Current schema and six original indexes plus pending-request uniqueness |
 | database/migrations/002-integrity.sql | One-time legacy migration, request history and rule triggers |
+| database/migrations/003-audit.sql | Append-only audit trail, audit context row and profile version column |
 | database/integrity.sql | Standalone equivalent rule-trigger definitions |
 | database/demo-workflows.sql | Synthetic workflow data for fresh demonstrations |
 | scripts/init-db.mjs | Safe fresh database initializer |
+| scripts/backup.mjs | VACUUM INTO snapshot with integrity verification |
+| scripts/restore.mjs | Verified restore that keeps the previous database file |
+| scripts/check-integrity.mjs | Integrity, foreign-key and row-count report for any database file |
 | backend/src | Controllers, services, guards, SQLite connection and serialized handlers |
 | backend/test | Executable integration tests and immutable migration fixture |
 | frontend/src | React views including StudentProfileManagement |
@@ -82,7 +93,7 @@ Browser evidence for this delivery is provided beside the report. A manual repea
 - Request decisions only transition PENDING to APPROVED or REJECTED. Several rejected requests can be retained, with at most one pending overload per student.
 - Attachments are owner/Staff-only downloads; uploads have a 5 MB limit and extension/MIME checks. This is not antivirus scanning. Department images have a separate authenticated allowlist path.
 - The existing schema has no semester, course section, retake attempt, timetable, capacity or prerequisite model. Credit load and overload approval apply to the single enrollment set. Degree audit is a syllabus-credit progress indicator, not a complete institutional graduation decision.
-- Students can update their own profile through the pre-existing flow. Staff profile edits have no version/history table, so concurrent edits to one profile use the last successful save.
+- Students can update their own profile through the pre-existing flow. Both self-service and Staff edits advance Students.Version: a save that supplies a stale version is rejected with 409 instead of overwriting a newer one. Every changed column is written to Audit_Log with the acting user; a NULL actor marks a write that bypassed the API. A request without a version still saves, which keeps older clients working.
 
 ## Performance evidence and deliverables
 

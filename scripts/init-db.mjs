@@ -17,6 +17,7 @@ export function initializeDatabase(filename,{demo=true}={}) {
       for(const file of ['create.sql','capitalizeStatusTrigger.sql','cgpaAutoUpdateTrigger.sql',...(demo?['demoAccount.sql','insertCourses.sql','insertQualifications.sql','database/demo-workflows.sql']:[])]) db.exec(fs.readFileSync(path.join(root,file),'utf8'));
     })();
     db.exec(fs.readFileSync(path.join(root,'database/migrations/002-integrity.sql'),'utf8'));
+    db.exec(fs.readFileSync(path.join(root,'database/migrations/003-audit.sql'),'utf8'));
     const violations=db.pragma('foreign_key_check');
     if(violations.length)throw new Error('Seed has foreign-key violations: '+JSON.stringify(violations));
     if(db.pragma('integrity_check',{simple:true})!=='ok')throw new Error('Integrity check failed.');

@@ -62,6 +62,8 @@ export class ProfileController {
 
   @Get('students') @UseGuards(AuthGuard,RolesGuard) @Roles('Staff')
   async students(@Query('q') q='',@Query('offset') offset='0') { return {success:true,...await this.profileService.listStudents(q,offset)}; }
+  @Get('students/:id/history') @UseGuards(AuthGuard,RolesGuard) @Roles('Staff')
+  async studentHistory(@Param('id') id:string) { return {success:true,history:await this.profileService.studentHistory(id)}; }
   @Get('students/:id') @UseGuards(AuthGuard,RolesGuard) @Roles('Staff')
   async student(@Param('id') id:string) { return {success:true,profile:await this.profileService.getStudentById(id)}; }
   @Put('students/:id') @UseGuards(AuthGuard,RolesGuard) @Roles('Staff')

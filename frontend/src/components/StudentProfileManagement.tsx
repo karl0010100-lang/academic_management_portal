@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import './StudentProfileManagement.css';
 
 type Student = {Student_ID:number;Name:string;Username:string;Email:string|null;Department_Name:string|null};
-type Profile = {Student_ID:number;Name:string;HKID:string;DOB:string|null;Address:string|null;Gender:string|null;Phone_No:string|null;Email:string|null;Emergency_Contact_Person:string|null;Emergency_Phone_No:string|null;Entry_DT:string;DID:number|null};
+type Profile = {Student_ID:number;Version:number;Name:string;HKID:string;DOB:string|null;Address:string|null;Gender:string|null;Phone_No:string|null;Email:string|null;Emergency_Contact_Person:string|null;Emergency_Phone_No:string|null;Entry_DT:string;DID:number|null};
+type AuditEntry = {Audit_ID:number;Changed_At:string;Table_Name:string;Field_Name:string;Old_Value:string|null;New_Value:string|null;Changed_By_Name:string};
 type Department = {DID:number;Name:string};
 const fields = [
   ['Name','Full name','text'],['HKID','HKID / identity number','text'],['DOB','Date of birth','date'],
@@ -25,6 +26,7 @@ export default function StudentProfileManagement() {
   const [offset,setOffset]=useState(0);
   const [total,setTotal]=useState(0);
   const [profile,setProfile]=useState<Profile|null>(null);
+  const [history,setHistory]=useState<AuditEntry[]>([]);
   const [loading,setLoading]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -47,8 +49,13 @@ export default function StudentProfileManagement() {
 
   const edit=async(id:number)=>{
     setError('');setMessage('');setLoading(true);
-    try{const data=await api(`/profile/students/${id}`);setProfile({...data.profile,DOB:data.profile.DOB?.slice(0,10)||'',Entry_DT:data.profile.Entry_DT?.slice(0,10)||''});}
-    catch(e){setError(e instanceof Error?e.message:'Unable to load the student.');}
+    try{
+      const data=await api(`/profile/students/${id}`);
+      setProfile({...data.profile,DOB:data.profile.DOB?.slice(0,10)||'',Entry_DT:data.profile.Entry_DT?.slice(0,10)||''});
+      const log=await api(`/profile/students/${id}/history`);
+      setHistory(log.history||[]);
+    }
+    catch(e){setError(e instanceof Error?e.message:'Unable to load the student.');setHistory([]);}
     finally{setLoading(false);}
   };
   const save=async(event:FormEvent)=>{
@@ -56,10 +63,17 @@ export default function StudentProfileManagement() {
     setSaving(true);setError('');setMessage('');
     const payload:Record<string,unknown>=Object.fromEntries(fields.map(([key])=>[key,profile[key]||'']));
     payload.DID=profile.DID;
+    // Send the version this form was loaded with, so a stale editor cannot silently overwrite a newer save.
+    payload.Version=profile.Version;
     try{
       const data=await api(`/profile/students/${profile.Student_ID}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       setProfile(data.profile);setMessage('Student profile saved successfully.');setRefresh(n=>n+1);
-    }catch(e){setError(e instanceof Error?e.message:'Unable to save the profile.');}
+      const log=await api(`/profile/students/${profile.Student_ID}/history`);
+      setHistory(log.history||[]);
+    }catch(e){
+      const text=e instanceof Error?e.message:'Unable to save the profile.';
+      setError(text.includes('updated by someone else')?`${text} The form still shows the old values, so reload the student before editing.`:text);
+    }
     finally{setSaving(false);}
   };
 
@@ -88,5 +102,15 @@ export default function StudentProfileManagement() {
       </div>
       <div className="flex gap-3"><button disabled={saving} type="submit" className="!bg-blue-700 !text-white px-5 py-2 rounded">{saving?'Saving…':'Save student profile'}</button><button type="button" disabled={saving} onClick={()=>setProfile(null)}>Close editor</button></div>
     </form>}
+    {profile&&<section className="bg-white border rounded p-5 mt-5" aria-label="Profile change history">
+      <h2 className="text-xl font-semibold !text-slate-800">Change history</h2>
+      <p className="text-slate-600 text-sm">Every saved edit records the field, the old and new value, and who made the change.</p>
+      {!history.length&&<p className="text-slate-600 text-sm mt-3">No recorded changes yet.</p>}
+      <ul className="mt-3 space-y-2 text-sm">{history.map(entry=><li key={entry.Audit_ID} className="border-t pt-2">
+        <span className="text-slate-500">{entry.Changed_At}</span>{' · '}<strong>{entry.Field_Name}</strong>{' '}
+        <span>{entry.Old_Value??'—'}</span>{' → '}<span>{entry.New_Value??'—'}</span>
+        <span className="text-slate-500">{' by '+entry.Changed_By_Name}</span>
+      </li>)}</ul>
+    </section>}
   </section>;
 }

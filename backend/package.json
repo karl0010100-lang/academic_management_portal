@@ -20,7 +20,10 @@
     "test:cov": "npm run build && node --test --experimental-test-coverage test/*.test.mjs",
     "test:debug": "npm run build && node --inspect-brk --test test/*.test.mjs",
     "test:e2e": "npm run build && node --test test/*.test.mjs",
-    "db:init": "node ../scripts/init-db.mjs"
+    "db:init": "node ../scripts/init-db.mjs",
+    "db:backup": "node ../scripts/backup.mjs",
+    "db:restore": "node ../scripts/restore.mjs",
+    "db:check": "node ../scripts/check-integrity.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
